@@ -1,0 +1,10 @@
+:root {
+  --bg: #ffffff;
+  --fg: #111111;
+  --accent: #0b5fff;
+  --tap-min: 96px; /* large tap targets */
+}
+body { margin: 0; font-family: system-ui, sans-serif; font-size: 1.5rem; background: var(--bg); color: var(--fg); }
+.picture-card { min-width: var(--tap-min); min-height: var(--tap-min); border: 3px solid var(--fg); border-radius: 16px; background: var(--bg); cursor: pointer; }
+.picture-card:focus-visible { outline: 4px solid var(--accent); }
+.picture-card img { max-width: 100%; }
