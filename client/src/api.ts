@@ -2,6 +2,9 @@ import type { MenuItem, Order } from "../../shared/types";
 
 export async function fetchMenu(): Promise<MenuItem[]> {
   const res = await fetch("/api/menu");
+  if (!res.ok) {
+    throw new Error(`Could not load the menu (${res.status}).`);
+  }
   return res.json();
 }
 
