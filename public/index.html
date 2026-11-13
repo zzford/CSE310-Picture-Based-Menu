@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Get Joy Ice Cream & Coffee – Order</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--teal:#41BFB3;--purple:#836AA6;--indigo:#3F429B;--bg:#F4FBFA;--ink:#262866;--card:#fff;--line:#3F429B}
+@media (prefers-color-scheme:dark){:root{--bg:#171833;--ink:#fff;--card:#24265A;--line:#41BFB3}}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font-family:Poppins,system-ui,sans-serif;font-size:22px;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+body{display:flex;flex-direction:column;min-height:100vh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+header{display:flex;align-items:center;gap:16px;padding:12px 20px;background:var(--card);border-bottom:6px solid var(--teal)}
+header img{height:64px}
+header .sp{flex:1}
+button{font:inherit;color:inherit;cursor:pointer}
+.btn{min-height:72px;min-width:72px;padding:12px 28px;border-radius:20px;border:4px solid var(--line);background:var(--card);font-weight:700;font-size:1.05rem}
+.btn.go{background:var(--indigo);color:#fff;border-color:var(--indigo)}
+.btn.alt{background:var(--teal);color:#14153F;border-color:var(--teal)}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+:focus-visible{outline:8px solid var(--purple);outline-offset:3px}
+main{flex:1;padding:20px;max-width:1200px;width:100%;margin:0 auto}
+h1{font-size:1.9rem;margin:0 0 16px;font-weight:700}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:20px}
+.tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:230px;padding:16px;border-radius:28px;background:var(--card);border:6px solid var(--line);text-align:center;font-weight:700;font-size:1.25rem}
+.tile img{width:130px;height:130px;object-fit:contain;border-radius:16px}
+.tile small{font-weight:400;font-size:1rem;opacity:.85}
+.tile[aria-pressed=true]{background:var(--teal);color:#14153F;border-color:var(--indigo)}
+.tile.big{min-height:300px;font-size:1.6rem}
+.row{display:flex;gap:16px;flex-wrap:wrap;margin-top:24px}
+.say{position:sticky;bottom:0;display:flex;gap:12px;align-items:center;padding:12px 20px;background:var(--indigo);color:#fff;border-top:6px solid var(--teal)}
+.say #sentence{flex:1;font-weight:600;font-size:1.15rem}
+.say .btn{border-color:#fff;color:#fff;background:transparent}
+.say .btn.go{background:var(--teal);color:#14153F;border-color:var(--teal)}
+input[type=text]{width:100%;font:inherit;font-size:1.5rem;padding:18px;border-radius:20px;border:4px solid var(--line);background:var(--card);color:var(--ink)}
+#card{min-height:100px;margin:16px 0}
+.list{list-style:none;padding:0;margin:0;display:grid;gap:12px}
+.list li{display:flex;justify-content:space-between;gap:12px;padding:16px 20px;border-radius:20px;background:var(--card);border:4px solid var(--line);font-weight:600}
+.err{color:#fff;background:#B3261E;padding:14px 18px;border-radius:16px;margin-top:12px}
+.big-ok{font-size:5rem;text-align:center}
+@media (prefers-reduced-motion:no-preference){.tile,.btn{transition:transform .08s}.tile:active,.btn:active{transform:scale(.97)}}
+</style>
+</head>
+<body>
+<header>
+  <img src="img/logo.png" alt="Get Joy Ice Cream and Coffee">
+  <div class="sp"></div>
+  <button class="btn" id="soundBtn" aria-pressed="true">🔊 Sound on</button>
+</header>
+<main id="main" tabindex="-1"></main>
+<div class="say" role="region" aria-label="My order">
+  <div id="sentence" aria-live="polite">I want: nothing yet</div>
+  <button class="btn" id="speakBtn">🗣 Say it</button>
+  <button class="btn go" id="doneBtn" disabled>✔ Done</button>
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const money = (c) => '$' + (c / 100).toFixed(2);
+const S = { menu: null, cfg: null, cart: [], draft: null, stack: [], sound: true, name: '' };
+
+// ---------- speech ----------
+function say(t) { if (!S.sound || !window.speechSynthesis) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.rate = .9; speechSynthesis.speak(u); }
+$('#soundBtn').onclick = (e) => { S.sound = !S.sound; e.target.setAttribute('aria-pressed', S.sound); e.target.textContent = S.sound ? '🔊 Sound on' : '🔇 Sound off'; };
+const sentence = () => S.cart.length ? 'I want ' + S.cart.map((c) => c.label).join(', and ') : '';
+function refreshBar() { $('#sentence').textContent = S.cart.length ? sentence() : 'I want: nothing yet'; $('#doneBtn').disabled = !S.cart.length; }
+$('#speakBtn').onclick = () => { const t = sentence(); if (t) { const was = S.sound; S.sound = true; say(t); S.sound = was; } };
+$('#doneBtn').onclick = () => go('review');
+
+// ---------- navigation (every screen keeps Back in the same place) ----------
+function go(screen, arg, back = true) { if (back && S.cur) S.stack.push(S.cur); S.cur = { screen, arg }; render(); }
+function goBack() { const p = S.stack.pop(); if (p) { S.cur = p; render(); } else go('welcome', null, false); }
+function show(html) { const m = $('#main'); m.innerHTML = html; m.focus({ preventScroll: true }); window.scrollTo(0, 0); }
+const backBtn = (label = '⬅ Back') => `<button class="btn" id="back">${label}</button>`;
+function wire() { const b = $('#back'); if (b) b.onclick = goBack; }
+function tile(o) { return `<button class="tile" data-id="${o.id}" ${o.pressed ? 'aria-pressed="true"' : ''}>${o.img ? `<img src="${o.img}" alt="">` : ''}<span>${o.label}</span>${o.sub ? `<small>${o.sub}</small>` : ''}</button>`; }
+
+function render() {
+  const { screen, arg } = S.cur; refreshBar();
+  const fns = { welcome, categories, items, variation, modifiers, review, namePage, pay, done }; fns[screen](arg);
+}
+
+// ---------- screens ----------
+function welcome() {
+  S.stack = []; S.cart = []; S.draft = null; refreshBar();
+  show(`<h1>Welcome! What would you like?</h1>
+    <div class="grid"><button class="tile big" id="start"><img src="img/cone.png" alt=""><span>Start my order</span></button></div>`);
+  $('#start').onclick = () => { say('Start my order'); go('categories'); };
+}
+
+function artFor(c) { return c.art ? `img/${c.art}.png` : /coffee|drink|latte|tea/i.test(c.name) ? 'img/cup.png' : 'img/cone.png'; }
+function categories() {
+  const cats = S.menu.categories.length ? S.menu.categories : [{ id: null, name: 'Menu' }];
+  show(`<h1>Pick one</h1><div class="grid">${cats.map((c) => tile({ id: c.id, label: c.name, img: artFor(c) })).join('')}</div><div class="row">${backBtn()}</div>`);
+  document.querySelectorAll('.tile').forEach((t, i) => t.onclick = () => { say(cats[i].name); go('items', cats[i]); });
+  wire();
+}
+
+function items(cat) {
+  const list = S.menu.items.filter((i) => cat.id === null || i.categoryId === cat.id);
+  show(`<h1>${cat.name}</h1><div class="grid">${list.map((i) => tile({ id: i.id, label: i.name, img: i.image || artFor(cat), sub: i.variations.length === 1 ? money(i.variations[0].price) : '' })).join('')}</div><div class="row">${backBtn()}</div>`);
+  document.querySelectorAll('.tile').forEach((t, i) => t.onclick = () => {
+    const it = list[i]; say(it.name); S.draft = { item: it, variation: null, mods: [] };
+    if (it.variations.length > 1) go('variation'); else { S.draft.variation = it.variations[0]; next(0); }
+  });
+  wire();
+}
+
+function variation() {
+  const it = S.draft.item;
+  show(`<h1>${it.name}: which size?</h1><div class="grid">${it.variations.map((v) => tile({ id: v.id, label: v.name, sub: money(v.price), img: it.image })).join('')}</div><div class="row">${backBtn()}</div>`);
+  document.querySelectorAll('.tile').forEach((t, i) => t.onclick = () => { S.draft.variation = it.variations[i]; say(it.variations[i].name); next(0); });
+  wire();
+}
+
+function next(i) { // walk through modifier lists, then add to order
+  const lists = S.draft.item.modifiers;
+  if (i < lists.length) go('modifiers', i); else addDraft();
+}
+function modifiers(i) {
+  const L = S.draft.item.modifiers[i], chosen = new Set();
+  show(`<h1>${L.name}</h1><div class="grid">${L.options.map((o) => tile({ id: o.id, label: o.name, sub: o.price ? '+' + money(o.price) : '' })).join('')}</div>
+    <div class="row">${backBtn()}<button class="btn" id="skip">No thanks</button><button class="btn go" id="ok">Next ➡</button></div>`);
+  document.querySelectorAll('.tile').forEach((t) => t.onclick = () => {
+    const id = t.dataset.id; if (!L.multi) { chosen.clear(); document.querySelectorAll('.tile').forEach((x) => x.setAttribute('aria-pressed', 'false')); }
+    chosen.has(id) ? (chosen.delete(id), t.setAttribute('aria-pressed', 'false')) : (chosen.add(id), t.setAttribute('aria-pressed', 'true'));
+    say(t.querySelector('span').textContent);
+  });
+  const finish = () => { S.draft.mods.push(...[...chosen].map((id) => L.options.find((o) => o.id === id))); next(i + 1); };
+  $('#ok').onclick = finish; $('#skip').onclick = () => { chosen.clear(); finish(); };
+  wire();
+}
+
+function addDraft() {
+  const d = S.draft, name = d.item.name, size = d.item.variations.length > 1 ? d.variation.name + ' ' : '';
+  const label = `${size}${name}${d.mods.length ? ' with ' + d.mods.map((m) => m.name).join(' and ') : ''}`.toLowerCase();
+  S.cart.push({ label, variationId: d.variation.id, modifierIds: d.mods.map((m) => m.id), price: d.variation.price + d.mods.reduce((a, m) => a + m.price, 0) });
+  S.draft = null; S.stack = []; S.cur = { screen: 'added' }; refreshBar(); say('Added. ' + sentence());
+  show(`<div class="big-ok" aria-hidden="true">✅</div><h1 style="text-align:center">Added: ${label}</h1>
+    <div class="grid"><button class="tile" id="more"><span>➕ Add something else</span></button><button class="tile" id="fin"><span>✔ I'm done</span></button></div>`);
+  $('#more').onclick = () => go('categories', null, false); $('#fin').onclick = () => go('review', null, false);
+}
+
+function review() {
+  const total = S.cart.reduce((a, c) => a + c.price, 0);
+  show(`<h1>Is this right?</h1><ul class="list">${S.cart.map((c, i) => `<li><span>${c.label}</span><span>${money(c.price)} <button class="btn" data-rm="${i}" aria-label="Remove ${c.label}">🗑 Remove</button></span></li>`).join('')}</ul>
+    <h1 style="margin-top:20px">Total: ${money(total)}</h1>
+    <div class="row"><button class="btn" id="add">➕ Add more</button><button class="btn go" id="pay">✔ Yes, continue</button></div>`);
+  document.querySelectorAll('[data-rm]').forEach((b) => b.onclick = () => { S.cart.splice(+b.dataset.rm, 1); S.cart.length ? render() : go('welcome', null, false); });
+  $('#add').onclick = () => go('categories', null, false); $('#pay').onclick = () => go('namePage');
+  if (S.cart.length) say('Is this right? ' + sentence());
+}
+
+function namePage() {
+  show(`<h1>What name is the order for?</h1><label for="nm" class="sr" style="position:absolute;left:-9999px">Name</label><input id="nm" type="text" autocomplete="off" value="${S.name}">
+    <div class="row">${backBtn()}<button class="btn go" id="ok">Next ➡</button></div>`);
+  $('#ok').onclick = () => { S.name = $('#nm').value.trim() || 'Guest'; go('pay'); }; wire();
+}
+
+let card;
+async function pay() {
+  const total = S.cart.reduce((a, c) => a + c.price, 0);
+  show(`<h1>Pay ${money(total)}</h1><p>A helper can type the card number.</p><div id="card"></div><div id="msg" role="alert"></div>
+    <div class="row">${backBtn()}<button class="btn go" id="payNow" disabled>💳 Pay ${money(total)}</button></div>`);
+  wire(); const btn = $('#payNow');
+  if (!S.cfg.live) { $('#card').innerHTML = '<p>Test mode: no card needed.</p>'; btn.disabled = false; btn.onclick = () => submit(null); return; }
+  try {
+    if (!window.Square) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://sandbox.web.squarecdn.com/v1/square.js'; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); // production: https://web.squarecdn.com/v1/square.js
+    const payments = window.Square.payments(S.cfg.appId, S.cfg.locationId);
+    card = await payments.card(); await card.attach('#card'); btn.disabled = false;
+    btn.onclick = async () => { btn.disabled = true; const r = await card.tokenize(); if (r.status === 'OK') submit(r.token); else { $('#msg').innerHTML = '<div class="err">Card problem. Please check it and try again.</div>'; btn.disabled = false; } };
+  } catch (e) { $('#msg').innerHTML = '<div class="err">Could not load the card form.</div>'; }
+}
+async function submit(sourceId) {
+  const btn = $('#payNow'); btn.disabled = true; btn.textContent = 'Working…';
+  try {
+    const r = await fetch('/api/order', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cart: S.cart, name: S.name, sourceId }) }).then((x) => x.json());
+    if (!r.ok) throw new Error(r.error); go('done', r, false);
+  } catch (e) { $('#msg').innerHTML = '<div class="err">The order did not go through. Nothing was lost. Please try again or ask for help.</div>'; btn.disabled = false; btn.textContent = 'Try again'; }
+}
+function done() {
+  say('Thank you! Your order is in.'); S.cart = []; refreshBar();
+  show(`<div class="big-ok" aria-hidden="true">🍦</div><h1 style="text-align:center">Thank you, ${S.name}! Your order is in.</h1>
+    <div class="grid"><button class="tile" id="again"><span>Start a new order</span></button></div>`);
+  $('#again').onclick = () => go('welcome', null, false);
+}
+
+// ---------- boot ----------
+(async () => {
+  try { [S.menu, S.cfg] = await Promise.all([fetch('/api/menu').then((r) => r.json()), fetch('/api/config').then((r) => r.json())]); if (S.menu.error) throw 0; go('welcome', null, false); }
+  catch { show('<h1>Sorry, the menu did not load.</h1><button class="btn go" onclick="location.reload()">Try again</button>'); }
+})();
+</script>
+</body>
+</html>
