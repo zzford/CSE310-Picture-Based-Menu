@@ -75,6 +75,7 @@ function goBack() { const p = S.stack.pop(); if (p) { S.cur = p; render(); } els
 function show(html) { const m = $('#main'); m.innerHTML = html; m.focus({ preventScroll: true }); window.scrollTo(0, 0); }
 const backBtn = (label = '⬅ Back') => `<button class="btn" id="back">${label}</button>`;
 function wire() { const b = $('#back'); if (b) b.onclick = goBack; }
+function sampleButtonMarkup(showButton) { return showButton ? '<button class="btn alt" id="sample" disabled>Ask for a sample</button>' : ''; }
 function tile(o) { return `<button class="tile" data-id="${o.id}" ${o.pressed ? 'aria-pressed="true"' : ''}>${o.img ? `<img src="${o.img}" alt="">` : ''}<span>${o.label}</span>${o.sub ? `<small>${o.sub}</small>` : ''}</button>`; }
 
 function render() {
@@ -120,12 +121,22 @@ function next(i) { // walk through modifier lists, then add to order
   if (i < lists.length) go('modifiers', i); else addDraft();
 }
 function modifiers(i) {
-  const L = S.draft.item.modifiers[i], chosen = new Set();
+  const item = S.draft.item, L = item.modifiers[i], chosen = new Set();
+  const showSampleButton = /ice cream flavors/i.test(L.name);
   show(`<h1>${L.name}</h1><div class="grid">${L.options.map((o) => tile({ id: o.id, label: o.name, sub: o.price ? '+' + money(o.price) : '' })).join('')}</div>
-    <div class="row">${backBtn()}<button class="btn" id="skip">No thanks</button><button class="btn go" id="ok">Next ➡</button></div>`);
+    <div class="row">${backBtn()}${sampleButtonMarkup(showSampleButton)}<button class="btn" id="skip">No thanks</button><button class="btn go" id="ok">Next ➡</button></div>${showSampleButton ? '<p id="sampleMsg" role="status" aria-live="polite"></p>' : ''}`);
+  const sampleButton = showSampleButton ? $('#sample') : null;
+  if (sampleButton) sampleButton.onclick = () => {
+    const flavors = [...chosen].map((id) => L.options.find((o) => o.id === id).name);
+    if (!flavors.length) return;
+    const request = `Can I have a sample of ${flavors.join(' and ')} please?`;
+    $('#sampleMsg').textContent = request;
+    say(request);
+  };
   document.querySelectorAll('.tile').forEach((t) => t.onclick = () => {
     const id = t.dataset.id; if (!L.multi) { chosen.clear(); document.querySelectorAll('.tile').forEach((x) => x.setAttribute('aria-pressed', 'false')); }
     chosen.has(id) ? (chosen.delete(id), t.setAttribute('aria-pressed', 'false')) : (chosen.add(id), t.setAttribute('aria-pressed', 'true'));
+    if (sampleButton) sampleButton.disabled = chosen.size === 0;
     say(t.querySelector('span').textContent);
   });
   const finish = () => { S.draft.mods.push(...[...chosen].map((id) => L.options.find((o) => o.id === id))); next(i + 1); };
@@ -184,7 +195,7 @@ function done() {
   say('Thank you! Your order is in.'); S.cart = []; refreshBar();
   show(`<div class="big-ok" aria-hidden="true">🍦</div><h1 style="text-align:center">Thank you, ${S.name}! Your order is in.</h1>
     <div class="grid"><button class="tile" id="again"><span>Start a new order</span></button></div>`);
-  $('#again').onclick = () => go('welcome', null, false);
+  $('#again').onclick = () => { S.name = ''; go('welcome', null, false); };
 }
 
 // ---------- boot ----------
