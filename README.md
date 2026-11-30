@@ -42,3 +42,10 @@ How to Safely Run Your First Live Verification
 index.html
 
 - Verify & Refund: Have the store check their Square POS Orders tab (and kitchen printer) to confirm it arrived, then tap Transactions on their Square POS to issue an immediate full refund to your card.
+
+## .env set up
+To set up the .env so that the app runs correctly, have:
+SQUARE_ENV=production
+SQUARE_ACCESS_TOKEN=[Production Access Token]
+SQUARE_APP_ID=[Production App ID]
+SQUARE_LOCATION_ID=[Production Location ID]
