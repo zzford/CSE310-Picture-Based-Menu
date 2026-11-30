@@ -49,3 +49,8 @@ SQUARE_ENV=production
 SQUARE_ACCESS_TOKEN=[Production Access Token]
 SQUARE_APP_ID=[Production App ID]
 SQUARE_LOCATION_ID=[Production Location ID]
+
+## Necessary downloads to run payment portion
+Square doesn't allow payments through http, which is what localhost is. To run the entire app, you can serve it over https by running (in a separate terminal, as youre running npm start) npx localtunnel --port 3000
+
+You may have to say yes (y) to installing localtunnel after you run this command. Then, just follow what the localtunnel screen says, copying the code and pasting where needed to see the running app. This should allow the card payment option to appear.
