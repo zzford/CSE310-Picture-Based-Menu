@@ -22,3 +22,23 @@ If we had more time, some long-term goals would be to integrate the picture-base
 ## References
 Augur, & Boston College. (2026, June 30). Exploring the benefits of assistive communication. Dynavox Group. https://brandhub.dynavoxgroup.com/asset/e7fd638e-25e1-46f8-b4a6-29260b4b00be/U-S-Health-Economic-Study-English.pdf. 
 National Institutes of Health. (2026, January 26). Developing and evaluating evidence-based practice for users of augmentative and alternative communication (AAC). https://grants.nih.gov/funding/find-a-fit-for-your-research/highlighted-topics/34. 
+
+## Payment Notes
+As long as the .env is configured with GetJoy's Production credentials and SQUARE_ENV=production, submitting a real credit or debit card will process a live charge, deposit the funds into the restaurant's Square account, and push the paid Pickup order to their Square Dashboard and POS system.   
+server.js
+
+Before you run a live test charge, verify these three details so the order doesn't get stuck or fail mid-flight:
+
+1. Access Token Permissions (ORDERS_WRITE and PAYMENTS_WRITE): Your SQUARE_ACCESS_TOKEN must have permission to both create orders and process payments. (If you generated a Personal Access Token from the restaurant's Developer Dashboard, it has full permissions by default; if you used OAuth, verify those two scopes were granted.)
+
+2. Seller Account Payment Activation: The restaurant's Square account must be activated for card processing (bank account linked and identity verified), which is already true if they actively take card payments in-store.
+
+3. POS App Settings for Online/Pickup Orders: For the order to chime on their iPad/register and print a kitchen ticket rather than sitting silently in their dashboard, make sure the restaurant's Square POS app has Accept Online Orders enabled under Settings > Orders and Online / Pickup Orders toggled on under Hardware > Printers.
+
+How to Safely Run Your First Live Verification
+- Pick a small item (or ask the store to create a temporary $0.00 or $1.00 test item) and enter your own real credit/debit card (Sandbox test cards like 4532... will decline in Production).
+
+- Submit the order and confirm your app lands on the "Thank you, [Name]! Your order is in." screen.   
+index.html
+
+- Verify & Refund: Have the store check their Square POS Orders tab (and kitchen printer) to confirm it arrived, then tap Transactions on their Square POS to issue an immediate full refund to your card.

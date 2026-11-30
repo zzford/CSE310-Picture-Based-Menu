@@ -59,7 +59,20 @@ input[type=text]{width:100%;font:inherit;font-size:1.5rem;padding:18px;border-ra
 <script>
 const $ = (s) => document.querySelector(s);
 const money = (c) => '$' + (c / 100).toFixed(2);
-const S = { menu: null, cfg: null, cart: [], draft: null, stack: [], sound: true, name: '' };
+const S = { menu: null, cfg: null, cart: [], draft: null, stack: [], sound: true, name: '', cur: null };
+
+// ---------- kiosk idle reset (90 seconds) ----------
+let idleTimer;
+function resetIdleTimer() {
+  clearTimeout(idleTimer);
+  if (S.cur && S.cur.screen !== 'welcome') {
+    idleTimer = setTimeout(() => {
+      S.name = '';
+      go('welcome', null, false);
+    }, 90000);
+  }
+}
+['pointerdown', 'keydown'].forEach((evt) => window.addEventListener(evt, resetIdleTimer, { passive: true }));
 
 // ---------- speech ----------
 function say(t) { if (!S.sound || !window.speechSynthesis) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.rate = .9; speechSynthesis.speak(u); }
@@ -70,7 +83,7 @@ $('#speakBtn').onclick = () => { const t = sentence(); if (t) { const was = S.so
 $('#doneBtn').onclick = () => go('review');
 
 // ---------- navigation (every screen keeps Back in the same place) ----------
-function go(screen, arg, back = true) { if (back && S.cur) S.stack.push(S.cur); S.cur = { screen, arg }; render(); }
+function go(screen, arg, back = true) { if (back && S.cur) S.stack.push(S.cur); S.cur = { screen, arg }; render(); resetIdleTimer(); }
 function goBack() { const p = S.stack.pop(); if (p) { S.cur = p; render(); } else go('welcome', null, false); }
 function show(html) { const m = $('#main'); m.innerHTML = html; m.focus({ preventScroll: true }); window.scrollTo(0, 0); }
 const backBtn = (label = '⬅ Back') => `<button class="btn" id="back">${label}</button>`;
@@ -176,21 +189,64 @@ async function pay() {
   show(`<h1>Pay ${money(total)}</h1><p>A helper can type the card number.</p><div id="card"></div><div id="msg" role="alert"></div>
     <div class="row">${backBtn()}<button class="btn go" id="payNow" disabled>💳 Pay ${money(total)}</button></div>`);
   wire(); const btn = $('#payNow');
-  if (!S.cfg.live) { $('#card').innerHTML = '<p>Test mode: no card needed.</p>'; btn.disabled = false; btn.onclick = () => submit(null); return; }
+
+  if (!S.cfg.live || total === 0) {
+    $('#card').innerHTML = total === 0 ? '<p>No payment required.</p>' : '<p>Test mode: no card needed.</p>';
+    btn.textContent = total === 0 ? '✔ Send Order' : `💳 Pay ${money(total)}`;
+    btn.disabled = false;
+    btn.onclick = () => submit(null);
+    return;
+  }
+
   try {
-    if (!window.Square) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://sandbox.web.squarecdn.com/v1/square.js'; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); // production: https://web.squarecdn.com/v1/square.js
+    const sdkUrl = S.cfg.isProd
+      ? 'https://web.squarecdn.com/v1/square.js'
+      : 'https://sandbox.web.squarecdn.com/v1/square.js';
+    if (!window.Square) {
+      await new Promise((ok, no) => {
+        const s = document.createElement('script');
+        s.src = sdkUrl;
+        s.onload = ok;
+        s.onerror = no;
+        document.head.appendChild(s);
+      });
+    }
     const payments = window.Square.payments(S.cfg.appId, S.cfg.locationId);
-    card = await payments.card(); await card.attach('#card'); btn.disabled = false;
-    btn.onclick = async () => { btn.disabled = true; const r = await card.tokenize(); if (r.status === 'OK') submit(r.token); else { $('#msg').innerHTML = '<div class="err">Card problem. Please check it and try again.</div>'; btn.disabled = false; } };
-  } catch (e) { $('#msg').innerHTML = '<div class="err">Could not load the card form.</div>'; }
+    card = await payments.card();
+    await card.attach('#card');
+    btn.disabled = false;
+    btn.onclick = async () => {
+      btn.disabled = true;
+      const r = await card.tokenize();
+      if (r.status === 'OK') submit(r.token);
+      else {
+        $('#msg').innerHTML = '<div class="err">Card problem. Please check it and try again.</div>';
+        btn.disabled = false;
+      }
+    };
+  } catch (e) {
+    console.error('Square SDK error:', e);
+    $('#msg').innerHTML = `<div class="err">Could not load the card form: ${e.message || e}</div>`;
+  }
 }
+
 async function submit(sourceId) {
   const btn = $('#payNow'); btn.disabled = true; btn.textContent = 'Working…';
   try {
-    const r = await fetch('/api/order', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cart: S.cart, name: S.name, sourceId }) }).then((x) => x.json());
-    if (!r.ok) throw new Error(r.error); go('done', r, false);
-  } catch (e) { $('#msg').innerHTML = '<div class="err">The order did not go through. Nothing was lost. Please try again or ask for help.</div>'; btn.disabled = false; btn.textContent = 'Try again'; }
+    const r = await fetch('/api/order', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cart: S.cart, name: S.name, sourceId }),
+    }).then((x) => x.json());
+    if (!r.ok) throw new Error(r.error);
+    go('done', r, false);
+  } catch (e) {
+    $('#msg').innerHTML = `<div class="err">The order did not go through (${e.message || 'error'}). Nothing was lost. Please try again or ask for help.</div>`;
+    btn.disabled = false;
+    btn.textContent = 'Try again';
+  }
 }
+
 function done() {
   say('Thank you! Your order is in.'); S.cart = []; refreshBar();
   show(`<div class="big-ok" aria-hidden="true">🍦</div><h1 style="text-align:center">Thank you, ${S.name}! Your order is in.</h1>
@@ -200,8 +256,16 @@ function done() {
 
 // ---------- boot ----------
 (async () => {
-  try { [S.menu, S.cfg] = await Promise.all([fetch('/api/menu').then((r) => r.json()), fetch('/api/config').then((r) => r.json())]); if (S.menu.error) throw 0; go('welcome', null, false); }
-  catch { show('<h1>Sorry, the menu did not load.</h1><button class="btn go" onclick="location.reload()">Try again</button>'); }
+  try {
+    [S.menu, S.cfg] = await Promise.all([
+      fetch('/api/menu').then((r) => r.json()),
+      fetch('/api/config').then((r) => r.json()),
+    ]);
+    if (S.menu.error) throw 0;
+    go('welcome', null, false);
+  } catch {
+    show('<h1>Sorry, the menu did not load.</h1><button class="btn go" onclick="location.reload()">Try again</button>');
+  }
 })();
 </script>
 </body>
